@@ -24,4 +24,10 @@ class CalculatorTest extends TestCase
         $calculator = new Calculator;
         $this->assertEquals(12, $calculator->multiply(4, 3));
     }
+
+    public function test_divide()
+    {
+        $calculator = new Calculator;
+        $this->assertEquals(2, $calculator->divide(6, 3));
+    }
 }
