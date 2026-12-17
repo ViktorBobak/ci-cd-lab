@@ -1,6 +1,6 @@
 # PHP CI/CD Lab
 
-[![PHP CI Application](https://github.com/YOUR_GITHUB_USERNAME/ci-cd-lab/actions/workflows/php-ci.yml/badge.svg?branch=main)](https://github.com/YOUR_GITHUB_USERNAME/ci-cd-lab/actions/workflows/php-ci.yml)
+[![PHP CI Application](https://github.com/ViktorBobak/ci-cd-lab/actions/workflows/php-ci.yml/badge.svg?branch=main)](https://github.com/ViktorBobak/ci-cd-lab/actions/workflows/php-ci.yml)
 
 Навчальний PHP-проєкт для лабораторної роботи №1 з дисципліни
 «Веб-програмування». Демонструє використання Git, GitHub Actions,
