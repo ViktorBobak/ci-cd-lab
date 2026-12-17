@@ -8,7 +8,7 @@ PHPUnit та Laravel Pint.
 
 ## Функціонал
 
-- клас `App\Services\Calculator` з методами `add($x, $y)` і `subtract($x, $y)`;
+- клас `App\Services\Calculator` з методами `add($x, $y)`, `subtract($x, $y)` і `multiply($x, $y)`;
 - модульні тести PHPUnit у директорії `tests/Unit`;
 - перевірка стилю коду лінтером Laravel Pint (стандарт Laravel);
 - CI-пайплайн `.github/workflows/php-ci.yml`, який запускається для `push` і `pull_request` у гілку `main`;
