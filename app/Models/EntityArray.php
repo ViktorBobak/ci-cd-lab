@@ -50,13 +50,14 @@ $arrayProductCard = [
                     <li>
                         <code><?php echo htmlspecialchars((string) $arrayAttribute, ENT_QUOTES, 'UTF-8'); ?></code>
                         <span>
-                            <?php echo htmlspecialchars(
-                                is_bool($arrayValue)
-                                    ? ($arrayValue ? 'true' : 'false')
-                                    : (string) $arrayValue,
-                                ENT_QUOTES,
-                                'UTF-8'
-                            ); ?>
+                            <?php
+                            $arrayDisplayValue = match (true) {
+                                is_bool($arrayValue) => $arrayValue ? 'true' : 'false',
+                                is_float($arrayValue) => number_format($arrayValue, $arrayAttribute === 'vatRate' ? 1 : 2, '.', ''),
+                                default => (string) $arrayValue,
+                            };
+                    echo htmlspecialchars($arrayDisplayValue, ENT_QUOTES, 'UTF-8');
+                    ?>
                         </span>
                     </li>
                 <?php } ?>
