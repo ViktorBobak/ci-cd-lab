@@ -1,0 +1,91 @@
+@startuml
+left to right direction
+
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam dpi 140
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam ArrowColor #37474F
+skinparam ArrowFontSize 10
+skinparam ArrowFontColor #263238
+skinparam usecase {
+  BackgroundColor #EAF3FB
+  BorderColor #1F5F8B
+  BorderThickness 1.2
+  FontColor #102A43
+}
+skinparam actor {
+  BackgroundColor #FFF3E0
+  BorderColor #A0522D
+  FontColor #3E2723
+}
+
+actor "Покупець" as Customer
+actor "Касир" as Cashier
+actor "Менеджер" as Manager
+
+Manager --|> Cashier : успадковує\nправа касира
+
+' --- Варіанти використання покупця ---
+usecase "UC-01\nПереглянути каталог товарів" as UC01
+usecase "UC-02\nЗареєструвати картку лояльності" as UC02
+usecase "UC-03\nОтримати електронний чек" as UC03
+usecase "UC-04\nПеревірити ціну та залишок" as UC04
+
+' --- Варіанти використання касира ---
+usecase "UC-10\nОформити продаж" as UC10
+usecase "UC-11\nОформити повернення товару" as UC11
+usecase "UC-12\nВідкрити зміну" as UC12
+usecase "UC-13\nЗакрити зміну" as UC13
+usecase "UC-14\nПеревірити наявність товару" as UC14
+usecase "UC-15\nРозрахувати суму та ПДВ" as UC15
+usecase "UC-16\nПрийняти оплату" as UC16
+usecase "UC-17\nСформувати фіскальний чек" as UC17
+usecase "UC-18\nОплатити готівкою" as UC18
+usecase "UC-19\nОплатити карткою" as UC19
+usecase "UC-20\nЗастосувати картку лояльності" as UC20
+
+' --- Варіанти використання менеджера ---
+usecase "UC-30\nКерувати асортиментом і цінами" as UC30
+usecase "UC-31\nПровести інвентаризацію" as UC31
+usecase "UC-32\nПереглянути звіт про продажі" as UC32
+usecase "UC-33\nЗатвердити повернення" as UC33
+usecase "UC-34\nОновити залишки на складі" as UC34
+usecase "UC-35\nПобудувати графік продажів" as UC35
+
+' --- Асоціації акторів із варіантами використання ---
+Customer -- UC01
+Customer -- UC02
+Customer -- UC03
+
+Cashier -- UC10
+Cashier -- UC11
+Cashier -- UC12
+Cashier -- UC13
+
+Manager -- UC30
+Manager -- UC31
+Manager -- UC32
+Manager -- UC33
+
+' --- Включення (include) ---
+UC01 ..> UC04 : <<include>>
+UC10 ..> UC14 : <<include>>
+UC10 ..> UC15 : <<include>>
+UC10 ..> UC16 : <<include>>
+UC10 ..> UC17 : <<include>>
+UC11 ..> UC15 : <<include>>
+UC31 ..> UC34 : <<include>>
+UC32 ..> UC35 : <<include>>
+
+' --- Розширення (extend) ---
+UC03 ..> UC10 : <<extend>>
+UC20 ..> UC10 : <<extend>>
+UC33 ..> UC11 : <<extend>>
+
+' --- Узагальнення (generalization) ---
+UC18 --|> UC16
+UC19 --|> UC16
+
+@enduml
