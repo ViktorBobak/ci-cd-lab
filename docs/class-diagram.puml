@@ -1,0 +1,285 @@
+@startuml
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam dpi 140
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 11
+skinparam ArrowColor #37474F
+skinparam ArrowFontSize 10
+skinparam ArrowFontColor #263238
+skinparam classAttributeIconSize 0
+skinparam class {
+  BackgroundColor #F8FBFD
+  BorderColor #1F5F8B
+  BorderThickness 1.2
+  HeaderBackgroundColor #DCEAF5
+  FontColor #102A43
+  AttributeFontSize 10
+  FontSize 12
+}
+skinparam package {
+  BackgroundColor #FCFCFC
+  BorderColor #90A4AE
+  FontColor #263238
+  FontStyle bold
+}
+
+package "Models (Eloquent ORM)" {
+  class User {
+    +id: int
+    +email: string
+    +passwordHash: string
+    +fullName: string
+    +phone: string
+    +role: string
+    +isActive: bool
+    --
+    +authenticate(email: string, password: string): bool
+    +hasRole(role: string): bool
+    +changePassword(oldPassword: string, newPassword: string): bool
+    +getDisplayName(): string
+    +deactivate(): void
+  }
+
+  class Employee {
+    +employeeCode: string
+    +position: string
+    +hireDate: date
+    +hourlyRate: decimal
+    +shiftStatus: string
+    --
+    +startShift(openingCash: decimal): bool
+    +closeShift(countedCash: decimal): decimal
+    +calculatePay(hours: float): decimal
+    +isOnShift(): bool
+    +assignToRegister(registerId: int): bool
+  }
+
+  class Customer {
+    +id: int
+    +fullName: string
+    +phone: string
+    +email: string
+    +bonusBalance: decimal
+    +registeredAt: datetime
+    --
+    +register(fullName: string, phone: string): Customer
+    +updateContacts(phone: string, email: string): bool
+    +accrueBonus(amount: decimal): decimal
+    +redeemBonus(points: decimal): bool
+    +getDiscountPercent(): float
+  }
+
+  class LoyaltyCard {
+    +id: int
+    +cardNumber: string
+    +discountPercent: float
+    +bonusBalance: decimal
+    +issuedAt: date
+    +status: string
+    --
+    +activate(): void
+    +block(reason: string): bool
+    +isValid(): bool
+    +calculateDiscount(total: decimal): decimal
+    +accrueCashback(amount: decimal): decimal
+  }
+
+  class Category {
+    +id: int
+    +name: string
+    +description: string
+    +taxRate: float
+    +isActive: bool
+    +parentId: int
+    --
+    +getProducts(): Collection
+    +addProduct(product: Product): void
+    +getParent(): Category
+    +isRoot(): bool
+    +deactivate(): void
+  }
+
+  class Product {
+    +id: int
+    +sku: string
+    +barcode: string
+    +name: string
+    +price: decimal
+    +costPrice: decimal
+    +vatRate: float
+    +stockQuantity: int
+    +minStock: int
+    +isActive: bool
+    --
+    +findByBarcode(barcode: string): Product
+    +updatePrice(newPrice: decimal): bool
+    +adjustStock(delta: int): bool
+    +isAvailable(quantity: int): bool
+    +calculateVat(quantity: int): decimal
+    +getFinalPrice(discountPercent: float): decimal
+  }
+
+  class Sale {
+    +id: int
+    +receiptNumber: string
+    +employeeId: int
+    +customerId: int
+    +status: string
+    +subtotal: decimal
+    +discountTotal: decimal
+    +vatTotal: decimal
+    +total: decimal
+    +createdAt: datetime
+    --
+    +createDraft(employee: Employee): Sale
+    +addItem(product: Product, quantity: int): SaleItem
+    +removeItem(itemId: int): bool
+    +recalculateTotals(): void
+    +applyLoyaltyCard(card: LoyaltyCard): decimal
+    +complete(payment: Payment): bool
+    +cancel(reason: string): bool
+  }
+
+  class SaleItem {
+    +id: int
+    +saleId: int
+    +productId: int
+    +quantity: int
+    +unitPrice: decimal
+    +discountPercent: float
+    +vatAmount: decimal
+    +lineTotal: decimal
+    --
+    +calculateSubtotal(): decimal
+    +calculateDiscount(): decimal
+    +calculateVat(): decimal
+    +updateQuantity(quantity: int): bool
+    +getLineTotal(): decimal
+  }
+
+  class Payment {
+    +id: int
+    +saleId: int
+    +method: string
+    +amount: decimal
+    +changeAmount: decimal
+    +transactionRef: string
+    +status: string
+    +paidAt: datetime
+    --
+    +processCash(tendered: decimal): bool
+    +processCard(cardToken: string, amount: decimal): bool
+    +approve(reference: string): bool
+    +decline(reason: string): bool
+    +calculateChange(tendered: decimal): decimal
+    +getStatus(): string
+  }
+
+  class Receipt {
+    +id: int
+    +saleId: int
+    +number: string
+    +fiscalNumber: string
+    +issuedAt: datetime
+    +total: decimal
+    +vatTotal: decimal
+    +printStatus: string
+    --
+    +generate(sale: Sale): Receipt
+    +print(): bool
+    +reprint(): bool
+    +sendByEmail(email: string): bool
+    +toPdf(): string
+  }
+}
+
+package "Controllers (MVC)" {
+  class SaleController {
+    -currentSale: Sale
+    -cartItems: Collection
+    -cashier: Employee
+    -loyaltyCard: LoyaltyCard
+    -lastReceipt: Receipt
+    --
+    +startSale(): Sale
+    +addProduct(barcode: string, quantity: int): SaleItem
+    +removeProduct(itemId: int): bool
+    +applyLoyaltyCard(cardNumber: string): decimal
+    +completeSale(method: string, tendered: decimal): Receipt
+    +cancelSale(reason: string): bool
+  }
+
+  class PaymentController {
+    -sale: Sale
+    -payment: Payment
+    -gatewayUrl: string
+    -currency: string
+    -maxRetries: int
+    --
+    +payCash(saleId: int, tendered: decimal): Payment
+    +payByCard(saleId: int, cardToken: string): Payment
+    +handleCallback(reference: string, status: string): bool
+    +refund(paymentId: int, amount: decimal): bool
+    +getStatus(paymentId: int): string
+  }
+
+  class InventoryController {
+    -product: Product
+    -category: Category
+    -filters: array
+    -perPage: int
+    -lastMovement: string
+    --
+    +index(filters: array): Collection
+    +storeProduct(data: array): Product
+    +updatePrice(productId: int, price: decimal): bool
+    +writeOff(productId: int, quantity: int, reason: string): bool
+    +lowStockReport(): Collection
+  }
+
+  class ReportController {
+    -dateFrom: Date
+    -dateTo: Date
+    -groupBy: string
+    -exportFormat: string
+    -reportData: Collection
+    --
+    +salesSummary(from: Date, to: Date): array
+    +topProducts(limit: int): Collection
+    +revenueByCategory(): Collection
+    +exportPdf(from: Date, to: Date): string
+    +buildChart(metric: string): array
+  }
+}
+
+' --- Узагальнення ---
+Employee --|> User : успадковує
+
+' --- Композиція ---
+Customer "1" *-- "0..1" LoyaltyCard : володіє
+Sale "1" *-- "1..*" SaleItem : містить
+Sale "1" *-- "1..*" Payment : оплачується
+Sale "1" *-- "1" Receipt : формує
+
+' --- Агрегація ---
+Category "1" o-- "0..*" Product : групує
+
+' --- Асоціації ---
+Employee "1" -- "0..*" Sale : здійснює
+Customer "0..1" -- "0..*" Sale : купує
+Product "1" -- "0..*" SaleItem : входить у
+
+' --- Зв'язки контролерів із моделями ---
+SaleController --> Sale : керує
+SaleController --> Product : сканує
+SaleController --> LoyaltyCard : застосовує
+PaymentController --> Payment : обробляє
+PaymentController --> Sale : оплачує
+InventoryController --> Product : редагує
+InventoryController --> Category : класифікує
+ReportController ..> Sale : аналізує
+ReportController ..> Product : аналізує
+ReportController ..> Category : аналізує
+
+@enduml
