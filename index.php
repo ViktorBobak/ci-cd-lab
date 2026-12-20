@@ -2,75 +2,127 @@
 
 declare(strict_types=1);
 
-use App\Services\DataProcessor;
+use App\Core\Database;
+use App\Core\EntityFactory;
+use App\Models\Product;
+use App\Models\User;
+use App\Services\ConsoleLogger;
 use App\Services\EntityService;
-use Faker\Factory;
+use App\Services\FileLogger;
+use App\Tasks\Book;
+use App\Tasks\Category;
+use App\Tasks\DieselEngine;
+use App\Tasks\TurbojetEngine;
+use App\Tasks\Worker;
 
 require_once __DIR__.'/vendor/autoload.php';
 
-$entityService = new EntityService;
-$dataProcessor = new DataProcessor;
+// Завдання 1–3: фабрика створює Product і User, Product реалізує ExportableInterface через трейт.
+$entityFactory = new EntityFactory;
 
-// Завдання 3: Faker генерує 10 цін на товари (грн), анонімна функція з use фільтрує їх.
-$faker = Factory::create('uk_UA');
-$productPrices = [];
+/** @var Product $product */
+$product = $entityFactory->createEntity('product', [
+    'id' => '101',
+    'createdAt' => '2026-12-18 10:00:00',
+    'sku' => 'SKU-101',
+    'barcode' => '4820000001017',
+    'name' => 'Молоко 2,5% 1 л',
+    'price' => 42.90,
+    'costPrice' => 32.50,
+    'vatRate' => 7.0,
+    'stockQuantity' => 28,
+    'minStock' => 10,
+    'isActive' => true,
+]);
 
-for ($i = 0; $i < 10; $i++) {
-    $productPrices[] = $faker->randomFloat(2, 25, 1200);
+/** @var User $user */
+$user = $entityFactory->createEntity('user', [
+    'id' => '7',
+    'createdAt' => '2026-12-18 10:00:00',
+    'name' => 'Олена Коваль',
+    'email' => 'olena@example.com',
+    'role' => 'cashier',
+]);
+
+$productJson = $product->exportToJson();
+
+$factoryError = '';
+try {
+    $entityFactory->createEntity('category', []);
+} catch (InvalidArgumentException $exception) {
+    $factoryError = $exception->getMessage();
 }
 
-$minPriceThreshold = 500.0;
-$filteredPrices = array_values(array_filter(
-    $productPrices,
-    static function (float $price) use ($minPriceThreshold): bool {
-        return $price > $minPriceThreshold;
-    }
-));
-$filteredSum = array_sum($filteredPrices);
+// Завдання 3: Singleton — обидва виклики повертають один і той самий екземпляр.
+ob_start();
+$database = Database::getInstance();
+$databaseSecondCall = Database::getInstance();
+$databaseOutput = trim((string) ob_get_clean());
+$databaseIsSingleton = $database === $databaseSecondCall;
+$databaseDsn = $database->getDsn();
 
-// Завдання 2: типізована операція Product::calculateVat().
-$vatPrice = 42.90;
-$vatQuantity = 3;
-$vatRate = 7.0;
-$goodsTotal = round($vatPrice * $vatQuantity, 2);
-$vatAmount = $entityService->calculateVat($vatPrice, $vatQuantity, $vatRate);
-$totalWithVat = round($goodsTotal + $vatAmount, 2);
-
-// Завдання 4: коректна знижка та обробка винятку для знижки 150 %.
-$discountPrice = 259.99;
-$validDiscount = 15.0;
-$invalidDiscount = 150.0;
-$discountedPrice = $entityService->applyDiscount($discountPrice, $validDiscount);
-$savedAmount = round($discountPrice - $discountedPrice, 2);
+// Завдання 4: ConsoleLogger передається в EntityService через конструктор (Dependency Injection).
+ob_start();
+$consoleLogger = new ConsoleLogger;
+$consoleEntityService = new EntityService($consoleLogger);
+$vatAmount = $consoleEntityService->calculateVat(42.90, 3, 7.0);
+$discountedPrice = $consoleEntityService->applyDiscount(259.99, 15.0);
 
 $discountErrorMessage = '';
-$discountAttemptFinished = false;
-
+$discountFinallyMessage = '';
 try {
-    $invalidResult = $entityService->applyDiscount($discountPrice, $invalidDiscount);
-    $discountErrorMessage = 'Помилки не сталося: '.$invalidResult;
-} catch (Exception $e) {
-    $discountErrorMessage = $e->getMessage();
+    $consoleEntityService->applyDiscount(259.99, 150.0);
+} catch (Exception $exception) {
+    $discountErrorMessage = $exception->getMessage();
 } finally {
-    $discountAttemptFinished = true;
+    $discountFinallyMessage = 'Завершення спроби розрахунку (блок finally).';
 }
+$consoleLogOutput = trim((string) ob_get_clean());
 
-// Завдання 5 (варіант 3): три алгоритмічні функції з DataProcessor.
-$numbersInput = [-3, 5, 0, 7, -2];
-$numbersResult = $dataProcessor->insertZeroAfterPositive($numbersInput);
+// Завдання 4: інша реалізація LoggerInterface — FileLogger — підключається без зміни EntityService.
+ob_start();
+$fileLogger = new FileLogger;
+$fileEntityService = new EntityService($fileLogger);
+$fileDiscountedPrice = $fileEntityService->applyDiscount(259.99, 15.0);
+$fileLogOutput = trim((string) ob_get_clean());
 
-$sentenceInput = 'Сьогодні у супермаркеті діє акція на свіжий хліб та молоко';
-$lastThreeWords = $dataProcessor->getLastThreeWords($sentenceInput);
+// Завдання 6, варіант 3, табл. 4.2 № 3: класи Book і Category.
+$category = new Category(1, 'Програмування');
+$phpBook = new Book(101, 'PHP 8: об’єкти, патерни, практика', ['Іван Петренко', 'Олена Коваль'], 2024);
+$laravelBook = new Book(102, 'Laravel у дії', ['Андрій Мельник'], 2023);
+$cleanCodeBook = new Book(103, 'Чистий код', ['Роберт Мартін'], 2008);
 
-$mixedInput = 'Sale2026Laravel8PHP';
-$mixedResult = $dataProcessor->sortDigitsBeforeLetters($mixedInput);
+$category->addBook($phpBook);
+$category->addBook($laravelBook);
+$category->addBook($cleanCodeBook);
+
+$booksBeforeRemoval = $category->getBooks();
+$searchQuery = 'PHP';
+$searchResults = $category->searchBooks($searchQuery);
+$removedBookId = 103;
+$removedBookTitle = $cleanCodeBook->getTitle();
+$removedBook = $category->removeBook($removedBookId);
+$remainingBooks = $category->getBooks();
+
+// Завдання 6, варіант 3, табл. 4.3 № 4: ієрархія Engine → DieselEngine → TurbojetEngine.
+$dieselEngine = new DieselEngine('Д-245');
+$turbojetEngine = new TurbojetEngine('ТРДД-18');
+$dieselMessage = $dieselEngine->startEngine();
+$turbojetMessage = $turbojetEngine->startEngine();
+
+// Завдання 6, варіант 3, табл. 4.4 № 3: клас Worker.
+$worker = new Worker(8000.0, 120, 15.5);
+$workerSalary = $worker->calculateSalary();
+$workerBonus = round($worker->getProductCount() * 0.05 * $worker->getProductPrice(), 2);
+
+$escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
 <html lang="uk">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Лабораторна робота №3 · Варіант 3 · PHP</title>
+    <title>Лабораторна робота №4 · Варіант 3 · ООП в PHP</title>
     <style>
         :root {
             --bg: #eef2f7;
@@ -86,6 +138,7 @@ $mixedResult = $dataProcessor->sortDigitsBeforeLetters($mixedInput);
             --red-soft: #fff1f0;
             --amber: #92400e;
             --amber-soft: #fff7e6;
+            --ink: #0f172a;
         }
 
         * { box-sizing: border-box; }
@@ -117,8 +170,8 @@ $mixedResult = $dataProcessor->sortDigitsBeforeLetters($mixedInput);
             padding: 30px 20px 28px;
         }
 
-        .hero-inner, main {
-            max-width: 980px;
+        .hero-inner, main, footer {
+            max-width: 1000px;
             margin: 0 auto;
         }
 
@@ -164,6 +217,7 @@ $mixedResult = $dataProcessor->sortDigitsBeforeLetters($mixedInput);
         .card h2 {
             display: flex;
             align-items: center;
+            flex-wrap: wrap;
             gap: 10px;
             margin: 0 0 10px;
             font-size: 21px;
@@ -183,6 +237,8 @@ $mixedResult = $dataProcessor->sortDigitsBeforeLetters($mixedInput);
             white-space: nowrap;
         }
 
+        .tag.green { background: var(--green); }
+
         .card h3 {
             margin: 0 0 8px;
             font-size: 16px;
@@ -199,18 +255,16 @@ $mixedResult = $dataProcessor->sortDigitsBeforeLetters($mixedInput);
             font-size: 13.5px;
         }
 
-        .big {
-            margin: 8px 0 4px;
-            font-size: 26px;
-            font-weight: 700;
-            color: var(--green);
-            line-height: 1.2;
-        }
-
         .two-col {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 16px;
+        }
+
+        .three-col {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 14px;
         }
 
         .panel {
@@ -218,196 +272,194 @@ $mixedResult = $dataProcessor->sortDigitsBeforeLetters($mixedInput);
             border: 1px solid var(--line);
             border-radius: 11px;
             padding: 15px 16px;
+            min-width: 0;
         }
 
-        .chips {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            list-style: none;
-            padding: 0;
-            margin: 10px 0 0;
+        .panel.accent-blue { border-top: 4px solid var(--blue); }
+        .panel.accent-green { border-top: 4px solid var(--green); }
+        .panel.accent-amber { border-top: 4px solid #d97706; }
+
+        .class-line {
+            margin: 0 0 8px;
+            color: var(--muted);
+            font-size: 13px;
         }
 
-        .chips.numbered {
-            counter-reset: chip;
-            flex-direction: column;
-            align-items: flex-start;
-        }
-
-        .chips.numbered li {
-            counter-increment: chip;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            background: var(--blue-soft);
-            border: 1px solid #c7d9ff;
-            color: #173a86;
+        .details {
+            margin: 0;
+            padding: 10px 12px;
+            background: #ffffff;
+            border: 1px solid var(--line);
             border-radius: 8px;
-            padding: 4px 12px 4px 6px;
-            font-weight: 600;
-        }
-
-        .chips.numbered li::before {
-            content: counter(chip);
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 21px;
-            height: 21px;
-            border-radius: 50%;
-            background: var(--blue);
-            color: #ffffff;
-            font-size: 11px;
-            font-weight: 700;
-        }
-
-        .kv-list {
-            list-style: none;
-            padding: 0;
-            margin: 8px 0 0;
-        }
-
-        .kv-list li {
-            display: flex;
-            justify-content: space-between;
-            gap: 12px;
-            padding: 5px 0;
-            border-bottom: 1px dashed #d5deeb;
-        }
-
-        .kv-list li:last-child { border-bottom: 0; }
-
-        .kv-list code {
-            background: transparent;
-            color: #173a86;
-            padding: 0;
-            font-weight: 700;
-        }
-
-        .kv-list span {
-            font-weight: 600;
-            text-align: right;
+            font-size: 14px;
+            line-height: 1.55;
         }
 
         .result-box {
             background: #f4f8ff;
             border-left: 5px solid var(--blue);
             border-radius: 8px;
-            padding: 13px 16px;
+            padding: 12px 14px;
             margin-top: 12px;
         }
 
         .result-box p { margin: 4px 0; }
 
-        .price-grid {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 7px;
-            margin: 8px 0 12px;
-        }
-
-        .price-chip {
-            background: #ffffff;
-            border: 1px solid #cbd5e1;
-            border-radius: 7px;
-            padding: 4px 9px;
-            font-family: Consolas, "Courier New", monospace;
-            font-size: 13px;
-            font-weight: 600;
-            color: #334155;
-        }
-
-        .price-chip.selected {
-            background: var(--green-soft);
-            border-color: #86d4c8;
-            color: #0b5f58;
-        }
-
-        .summary {
-            margin: 6px 0 0;
-            font-size: 14px;
-        }
-
-        .error-panel {
-            background: #fffafa;
-            border-color: #f4c7c3;
-            border-left: 5px solid var(--red);
-        }
-
-        .error-text {
-            margin: 8px 0;
-            color: var(--red);
+        .big {
+            margin: 4px 0;
+            font-size: 22px;
             font-weight: 700;
+            color: var(--green);
+            line-height: 1.25;
         }
 
-        .finally-text {
-            margin: 6px 0 0;
-            color: var(--amber);
-            background: var(--amber-soft);
-            border-radius: 6px;
-            padding: 6px 9px;
-            font-size: 13.5px;
-        }
-
-        .algo-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 14px;
-            margin-top: 12px;
-        }
-
-        .algo {
-            background: #f8fafd;
-            border: 1px solid var(--line);
-            border-radius: 11px;
-            padding: 14px;
-            min-width: 0;
-        }
-
-        .algo-no {
-            margin: 0 0 4px;
-            color: var(--blue);
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: 0.06em;
-            text-transform: uppercase;
-        }
-
-        .algo h3 {
-            margin: 0 0 10px;
-            font-size: 15px;
-        }
-
-        .algo pre {
-            margin: 3px 0 10px;
-            padding: 9px 10px;
-            background: #eef3fb;
-            border-radius: 7px;
-            color: #1e3a6e;
+        pre.terminal,
+        pre.json,
+        pre.message {
+            margin: 8px 0 10px;
+            padding: 11px 13px;
+            border-radius: 8px;
             font-size: 12.5px;
+            line-height: 1.55;
             white-space: pre-wrap;
             word-break: break-word;
+            overflow-x: auto;
         }
 
-        .algo pre.out {
+        pre.terminal {
+            background: #0f172a;
+            color: #e2e8f0;
+        }
+
+        pre.json {
+            background: #0f172a;
+            color: #d7f5e9;
+            max-height: 320px;
+            overflow-y: auto;
+        }
+
+        pre.message {
             background: var(--green-soft);
             color: #0b5f58;
-            font-weight: 700;
+            border: 1px solid #b8e5dc;
+            font-weight: 600;
             margin-bottom: 0;
         }
 
+        .status-list {
+            list-style: none;
+            margin: 8px 0 0;
+            padding: 0;
+        }
+
+        .status-list li {
+            padding: 5px 0;
+            border-bottom: 1px dashed #d5deeb;
+            font-size: 14px;
+        }
+
+        .status-list li:last-child { border-bottom: 0; }
+
+        .ok { color: var(--green); font-weight: 700; }
+        .err { color: var(--red); font-weight: 700; }
+        .warn { color: var(--amber); font-weight: 700; }
+
+        .error-box {
+            background: var(--red-soft);
+            border: 1px solid #f4c7c3;
+            border-radius: 8px;
+            padding: 8px 11px;
+            margin: 8px 0 0;
+            color: var(--red);
+            font-size: 13.5px;
+            font-weight: 600;
+        }
+
+        .finally-box {
+            background: var(--amber-soft);
+            border-radius: 8px;
+            padding: 7px 11px;
+            margin: 8px 0 0;
+            color: var(--amber);
+            font-size: 13.5px;
+        }
+
+        .book-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 10px 0 12px;
+            font-size: 13.5px;
+        }
+
+        .book-table th,
+        .book-table td {
+            border: 1px solid var(--line);
+            padding: 7px 9px;
+            text-align: left;
+            vertical-align: top;
+        }
+
+        .book-table th {
+            background: #edf2fb;
+            color: #173a86;
+            font-weight: 700;
+        }
+
+        .book-table tr.removed td {
+            color: var(--muted);
+            text-decoration: line-through;
+            background: #fafbfd;
+        }
+
+        .subtask {
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 15px 16px;
+            margin-top: 14px;
+            background: #fbfcfe;
+        }
+
+        .subtask h3 {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin: 0 0 8px;
+        }
+
+        .pill {
+            display: inline-block;
+            background: var(--blue-soft);
+            color: #173a86;
+            border-radius: 999px;
+            padding: 2px 9px;
+            font-size: 11.5px;
+            font-weight: 700;
+        }
+
+        .pill.green { background: var(--green-soft); color: #0b5f58; }
+        .pill.amber { background: var(--amber-soft); color: var(--amber); }
+
+        .formula {
+            margin: 8px 0 10px;
+            padding: 10px 12px;
+            background: #eef3fb;
+            border-radius: 8px;
+            color: #1e3a6e;
+            font-weight: 600;
+            font-family: Consolas, "Courier New", monospace;
+            font-size: 13px;
+        }
+
         footer {
-            max-width: 980px;
-            margin: 0 auto;
             padding: 0 20px 24px;
             color: var(--muted);
             font-size: 12.5px;
             text-align: center;
         }
 
-        @media (max-width: 760px) {
-            .two-col, .algo-grid { grid-template-columns: 1fr; }
+        @media (max-width: 820px) {
+            .two-col, .three-col { grid-template-columns: 1fr; }
             .hero h1 { font-size: 23px; }
         }
     </style>
@@ -415,8 +467,8 @@ $mixedResult = $dataProcessor->sortDigitsBeforeLetters($mixedInput);
 <body>
 <header class="hero">
     <div class="hero-inner">
-        <p class="eyebrow">Лабораторна робота №3 · Варіант 3 · PHP 8.2</p>
-        <h1>Основи PHP: структури даних, функції, Composer</h1>
+        <p class="eyebrow">Лабораторна робота №4 · Варіант 3 · PHP 8.2</p>
+        <h1>ООП в PHP: наслідування, трейти, контракти та патерни</h1>
         <p>
             Система продажу товарів у супермаркеті · головний клас <code>Product</code> ·
             локальний запуск через <code>php -S localhost:8000</code>
@@ -425,125 +477,210 @@ $mixedResult = $dataProcessor->sortDigitsBeforeLetters($mixedInput);
 </header>
 
 <main>
-    <?php require __DIR__.'/app/Models/EntityArray.php'; ?>
-
-    <section id="task2" class="card">
-        <h2><span class="tag">Завдання 2</span> Користувацька функція та строга типізація</h2>
+    <section id="task1" class="card">
+        <h2><span class="tag">Завдання 1</span> Абстрактні класи та наслідування</h2>
         <p class="lead">
-            Метод <code>EntityService::calculateVat(float $price, int $quantity, float $vatRate = 20.0): float</code>
-            реалізує операцію <code>Product::calculateVat()</code> із діаграми класів.
-            Файл <code>app/Services/EntityService.php</code> починається з <code>declare(strict_types=1);</code>.
+            Абстрактний клас <code>App\Models\AbstractEntity</code> оголошує захищені властивості
+            <code>$id</code> і <code>$createdAt</code> через Constructor Property Promotion та абстрактний метод
+            <code>getDetails(): string</code>. Конкретні класи <code>Product</code> і <code>User</code>
+            успадковують його та реалізують власне подання даних.
         </p>
-        <div class="result-box">
-            <p><code>calculateVat(<?php echo number_format($vatPrice, 2, '.', ''); ?>, <?php echo $vatQuantity; ?>, <?php echo number_format($vatRate, 1, '.', ''); ?>)</code></p>
-            <p class="big">ПДВ: <?php echo number_format($vatAmount, 2, '.', ' '); ?> грн</p>
-            <p class="muted">
-                Ціна товару: <?php echo number_format($vatPrice, 2, '.', ' '); ?> грн ·
-                кількість: <?php echo $vatQuantity; ?> шт. ·
-                ставка ПДВ: <?php echo number_format($vatRate, 1, '.', ''); ?> % ·
-                вартість партії: <strong><?php echo number_format($goodsTotal, 2, '.', ' '); ?> грн</strong> ·
-                разом із ПДВ: <strong><?php echo number_format($totalWithVat, 2, '.', ' '); ?> грн</strong>
-            </p>
+        <div class="two-col">
+            <div class="panel accent-blue">
+                <p class="class-line"><code>final class Product extends AbstractEntity</code></p>
+                <h3>Товар супермаркету · 10 атрибутів UML</h3>
+                <p class="details"><?php echo $escape($product->getDetails()); ?></p>
+                <p class="muted">
+                    SKU: <strong><?php echo $escape($product->getSku()); ?></strong> ·
+                    штрихкод: <strong><?php echo $escape($product->getBarcode()); ?></strong> ·
+                    мін. залишок: <strong><?php echo $product->getMinStock(); ?> шт.</strong>
+                </p>
+            </div>
+            <div class="panel accent-green">
+                <p class="class-line"><code>final class User extends AbstractEntity</code></p>
+                <h3>Користувач системи</h3>
+                <p class="details"><?php echo $escape($user->getDetails()); ?></p>
+                <p class="muted">
+                    Email: <strong><?php echo $escape($user->getEmail()); ?></strong> ·
+                    роль: <strong><?php echo $escape($user->getRole()); ?></strong>
+                </p>
+            </div>
         </div>
     </section>
 
-    <section id="task3" class="card">
-        <h2><span class="tag">Завдання 3</span> Анонімні функції (замикання) та Faker</h2>
+    <section id="task2" class="card">
+        <h2><span class="tag">Завдання 2</span> Інтерфейс та трейт: експорт у JSON</h2>
         <p class="lead">
-            Бібліотека <code>FakerPHP</code> генерує 10 випадкових цін на товари, а
-            <code>array_filter()</code> з анонімною функцією та <code>use ($minPriceThreshold)</code>
-            залишає лише ціни, більші за зовнішній критерій.
+            <code>Product</code> реалізує контракт <code>App\Interfaces\ExportableInterface</code>
+            (<code>exportToJson(): string</code>) і підключає горизонтальну поведінку
+            <code>App\Traits\JsonExportTrait</code> через <code>use</code>.
+            Трейт збирає <code>get_object_vars($this)</code> і повертає JSON із підтримкою Unicode.
         </p>
-        <div class="result-box">
-            <p class="muted"><strong>Усі 10 цін (грн):</strong> <code>randomFloat(2, 25, 1200)</code>, локаль <code>uk_UA</code></p>
-            <div class="price-grid">
-                <?php foreach ($productPrices as $price) { ?>
-                    <span class="price-chip"><?php echo number_format($price, 2, '.', ' '); ?></span>
-                <?php } ?>
+        <pre class="json"><?php echo $escape($productJson); ?></pre>
+        <p class="muted">
+            Об’єкт <code>Product #101</code> експортовано через <code>exportToJson()</code>;
+            у JSON присутні поля <code>id</code>, <code>createdAt</code>, <code>sku</code>,
+            <code>barcode</code>, <code>name</code>, <code>price</code>, <code>costPrice</code>,
+            <code>vatRate</code>, <code>stockQuantity</code>, <code>minStock</code>, <code>isActive</code>.
+        </p>
+    </section>
+
+    <section id="task3" class="card">
+        <h2><span class="tag">Завдання 3</span> Патерни Singleton і Factory</h2>
+        <p class="lead">
+            <code>App\Core\Database</code> гарантує єдиний екземпляр підключення (приватні конструктор і
+            <code>__clone()</code>, статичний <code>getInstance()</code>), а <code>App\Core\EntityFactory</code>
+            централізує створення об’єктів через конструкцію <code>match</code>.
+        </p>
+        <div class="two-col">
+            <div class="panel accent-blue">
+                <h3>Singleton · <code>Database::getInstance()</code></h3>
+                <p class="muted">Виклик виконано двічі; повідомлення з’являється лише під час створення:</p>
+                <pre class="terminal"><?php echo $escape($databaseOutput); ?></pre>
+                <ul class="status-list">
+                    <li>Перший і другий виклик повернули один екземпляр: <span class="ok"><?php echo $databaseIsSingleton ? 'так (true)' : 'ні (false)'; ?></span></li>
+                    <li>DSN підключення: <code><?php echo $escape($databaseDsn); ?></code></li>
+                </ul>
             </div>
-            <p class="muted">
-                <strong>Критерій:</strong> ціна &gt; <code>$minPriceThreshold = <?php echo number_format($minPriceThreshold, 2, '.', ' '); ?> грн</code>
-            </p>
-            <div class="price-grid">
-                <?php foreach ($filteredPrices as $price) { ?>
-                    <span class="price-chip selected"><?php echo number_format($price, 2, '.', ' '); ?></span>
-                <?php } ?>
+            <div class="panel accent-green">
+                <h3>Factory · <code>EntityFactory::createEntity()</code></h3>
+                <ul class="status-list">
+                    <li><code>createEntity('product', [...])</code> → <span class="ok">Product #<?php echo $escape($product->getId()); ?></span></li>
+                    <li><code>createEntity('user', [...])</code> → <span class="ok">User #<?php echo $escape($user->getId()); ?></span></li>
+                    <li>Тип визначається через <code>match (strtolower($type))</code></li>
+                    <li>Невідомий тип: <code>createEntity('category', [])</code> → <span class="err"><?php echo $escape($factoryError); ?></span></li>
+                </ul>
             </div>
-            <p class="summary">
-                Відібрано <strong><?php echo count($filteredPrices); ?></strong> із 10 цін ·
-                сума відібраних: <strong><?php echo number_format($filteredSum, 2, '.', ' '); ?> грн</strong>
-            </p>
         </div>
     </section>
 
     <section id="task4" class="card">
-        <h2><span class="tag">Завдання 4</span> Обробка винятків: try / catch / finally</h2>
+        <h2><span class="tag">Завдання 4</span> Dependency Injection у <code>EntityService</code></h2>
         <p class="lead">
-            Метод <code>EntityService::applyDiscount(float $price, float $discount): float</code>
-            повертає ціну зі знижкою, а для знижки поза межами 0–100 викидає
-            <code>Exception('Неприпустиме значення знижки!')</code>.
+            <code>EntityService</code> не створює логер через <code>new</code>, а отримує залежність
+            <code>LoggerInterface</code> через конструктор:
+            <code>public function __construct(private LoggerInterface $logger) {}</code>.
+            У бізнес-методах викликається <code>$this-&gt;logger-&gt;log(...)</code>, тому
+            <code>ConsoleLogger</code> і <code>FileLogger</code> взаємозамінні.
         </p>
         <div class="two-col">
-            <div class="panel">
-                <h3>Коректний розрахунок знижки</h3>
-                <p><code>applyDiscount(<?php echo number_format($discountPrice, 2, '.', ''); ?>, <?php echo number_format($validDiscount, 1, '.', ''); ?>)</code></p>
-                <p class="big"><?php echo number_format($discountedPrice, 2, '.', ' '); ?> грн</p>
-                <p class="muted">
-                    Ціна без знижки: <?php echo number_format($discountPrice, 2, '.', ' '); ?> грн ·
-                    знижка <?php echo number_format($validDiscount, 0); ?> % ·
-                    економія: <strong><?php echo number_format($savedAmount, 2, '.', ' '); ?> грн</strong>
-                </p>
+            <div class="panel accent-blue">
+                <h3><span class="pill">ConsoleLogger</span> розрахунок ПДВ, знижки та виняток</h3>
+                <pre class="terminal"><?php echo $escape($consoleLogOutput); ?></pre>
+                <ul class="status-list">
+                    <li>ПДВ для 42.90 грн × 3 шт. × 7.0 %: <span class="ok"><?php echo number_format($vatAmount, 2, '.', ' '); ?> грн</span></li>
+                    <li>Знижка 15 % від 259.99 грн: <span class="ok"><?php echo number_format($discountedPrice, 2, '.', ' '); ?> грн</span></li>
+                    <li><code>catch (Exception $e)</code>: <span class="err"><?php echo $escape($discountErrorMessage); ?></span></li>
+                    <li><code>finally</code>: <?php echo $escape($discountFinallyMessage); ?></li>
+                </ul>
             </div>
-            <div class="panel error-panel">
-                <h3>Некоректна знижка 150 % · try / catch / finally</h3>
-                <p class="muted"><code>try { applyDiscount(<?php echo number_format($discountPrice, 2, '.', ''); ?>, <?php echo number_format($invalidDiscount, 0); ?>); }</code></p>
-                <p class="error-text">catch (Exception $e): <?php echo htmlspecialchars($discountErrorMessage, ENT_QUOTES, 'UTF-8'); ?></p>
-                <p class="finally-text">
-                    finally: <?php echo $discountAttemptFinished ? 'Завершення спроби розрахунку.' : 'Блок не виконано'; ?>
-                </p>
+            <div class="panel accent-green">
+                <h3><span class="pill green">FileLogger</span> запис у файл журналу</h3>
+                <pre class="terminal"><?php echo $escape($fileLogOutput); ?></pre>
+                <ul class="status-list">
+                    <li>Другий екземпляр <code>EntityService</code> отримав <code>FileLogger</code> без зміни коду сервісу</li>
+                    <li>Результат <code>applyDiscount(259.99, 15.0)</code>: <span class="ok"><?php echo number_format($fileDiscountedPrice, 2, '.', ' '); ?> грн</span></li>
+                    <li>Запис дублюється у <code>storage/logs/app.log</code> (каталог ігнорується Git)</li>
+                </ul>
             </div>
         </div>
     </section>
 
-    <section id="task5" class="card">
-        <h2><span class="tag">Завдання 5</span> Індивідуальне алгоритмічне завдання · варіант 3</h2>
+    <section id="task6" class="card">
+        <h2><span class="tag green">Завдання 6</span> Індивідуальне завдання · варіант 3</h2>
         <p class="lead">
-            Три типові функції класу <code>App\Services\DataProcessor</code>
-            (<code>app/Services/DataProcessor.php</code>) для задач 2, 3 і 7 з таблиць 3.2–3.4.
+            Три архітектурні задачі варіанта 3: композиція класів <code>Book</code> і <code>Category</code>
+            (табл. 4.2, задача 3), ієрархія двигунів (табл. 4.3, задача 4) та інкапсуляція алгоритму
+            розрахунку зарплати <code>Worker</code> (табл. 4.4, задача 3).
         </p>
-        <div class="algo-grid">
-            <div class="algo">
-                <p class="algo-no">Таблиця 3.2 · задача 2</p>
-                <h3>Вставити 0 після кожного додатного елемента</h3>
-                <p class="muted">Вхідний масив:</p>
-                <pre>[<?php echo htmlspecialchars(implode(', ', $numbersInput), ENT_QUOTES, 'UTF-8'); ?>]</pre>
-                <p class="muted">Результат <code>insertZeroAfterPositive()</code>:</p>
-                <pre class="out">[<?php echo htmlspecialchars(implode(', ', $numbersResult), ENT_QUOTES, 'UTF-8'); ?>]</pre>
+
+        <div class="subtask">
+            <h3><span class="pill">Таблиця 4.2 · задача 3</span> Книги в категорії <code>Book</code> + <code>Category</code></h3>
+            <p class="muted">
+                Категорія <strong>#<?php echo $category->getCategoryId(); ?> «<?php echo $escape($category->getName()); ?>»</strong>
+                · методи <code>addBook()</code>, <code>removeBook()</code>, <code>searchBooks()</code>
+            </p>
+            <table class="book-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Назва книги</th>
+                        <th>Автори</th>
+                        <th>Рік</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($booksBeforeRemoval as $book) { ?>
+                        <tr<?php echo $book->getId() === $removedBookId ? ' class="removed"' : ''; ?>>
+                            <td><?php echo $book->getId(); ?></td>
+                            <td><?php echo $escape($book->getTitle()); ?></td>
+                            <td><?php echo $escape($book->getAuthorsAsString()); ?></td>
+                            <td><?php echo $book->getPubYear(); ?></td>
+                        </tr>
+                    <?php } ?>
+                </tbody>
+            </table>
+            <ul class="status-list">
+                <li>
+                    Пошук <code>searchBooks('<?php echo $escape($searchQuery); ?>')</code>:
+                    <?php if ($searchResults !== []) { ?>
+                        <?php foreach ($searchResults as $index => $foundBook) { ?>
+                            <span class="ok"><?php echo $escape($foundBook->getTitle()); ?> (<?php echo $escape($foundBook->getAuthorsAsString()); ?>)</span><?php echo $index < count($searchResults) - 1 ? ', ' : ''; ?>
+                        <?php } ?>
+                    <?php } else { ?>
+                        <span class="warn">нічого не знайдено</span>
+                    <?php } ?>
+                </li>
+                <li>
+                    <code>removeBook(<?php echo $removedBookId; ?>)</code> «<?php echo $escape($removedBookTitle); ?>»:
+                    <span class="<?php echo $removedBook ? 'ok' : 'err'; ?>"><?php echo $removedBook ? 'видалено (true)' : 'не знайдено (false)'; ?></span>
+                </li>
+                <li>
+                    Залишилося книг у категорії: <strong><?php echo count($remainingBooks); ?></strong> —
+                    <?php echo $escape(implode(', ', array_map(static fn (Book $item): string => $item->getTitle(), $remainingBooks))); ?>
+                </li>
+            </ul>
+        </div>
+
+        <div class="subtask">
+            <h3><span class="pill amber">Таблиця 4.3 · задача 4</span> Ієрархія <code>Engine → DieselEngine → TurbojetEngine</code></h3>
+            <p class="muted">
+                Абстрактний метод <code>startEngine(): string</code> перевизначено в нащадках;
+                <code>DieselEngine</code> звертається до <code>parent::prepareSystems()</code>,
+                а <code>TurbojetEngine</code> — до <code>parent::startEngine()</code>.
+            </p>
+            <div class="two-col">
+                <div class="panel">
+                    <p class="class-line"><code>class DieselEngine extends Engine</code> · модель <?php echo $escape($dieselEngine->getModel()); ?></p>
+                    <pre class="message"><?php echo $escape($dieselMessage); ?></pre>
+                </div>
+                <div class="panel">
+                    <p class="class-line"><code>class TurbojetEngine extends DieselEngine</code> · модель <?php echo $escape($turbojetEngine->getModel()); ?></p>
+                    <pre class="message"><?php echo $escape($turbojetMessage); ?></pre>
+                </div>
             </div>
-            <div class="algo">
-                <p class="algo-no">Таблиця 3.3 · задача 3</p>
-                <h3>Вибрати і зберегти 3 останні слова</h3>
-                <p class="muted">Вхідний рядок:</p>
-                <pre><?php echo htmlspecialchars($sentenceInput, ENT_QUOTES, 'UTF-8'); ?></pre>
-                <p class="muted">Результат <code>getLastThreeWords()</code>:</p>
-                <pre class="out"><?php echo htmlspecialchars(json_encode($lastThreeWords, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?></pre>
-                <p class="muted">Разом: <strong><?php echo htmlspecialchars(implode(' ', $lastThreeWords), ENT_QUOTES, 'UTF-8'); ?></strong></p>
-            </div>
-            <div class="algo">
-                <p class="algo-no">Таблиця 3.4 · задача 7</p>
-                <h3>Цифри на початок, літери в кінець</h3>
-                <p class="muted">Вхідний рядок:</p>
-                <pre><?php echo htmlspecialchars($mixedInput, ENT_QUOTES, 'UTF-8'); ?></pre>
-                <p class="muted">Результат <code>sortDigitsBeforeLetters()</code>:</p>
-                <pre class="out"><?php echo htmlspecialchars($mixedResult, ENT_QUOTES, 'UTF-8'); ?></pre>
+        </div>
+
+        <div class="subtask">
+            <h3><span class="pill green">Таблиця 4.4 · задача 3</span> Клас <code>Worker</code> · зарплата</h3>
+            <p class="muted">
+                Властивості <code>readonly</code> задаються через Constructor Property Promotion:
+                базова ставка <strong><?php echo number_format($worker->getBaseRate(), 2, '.', ' '); ?> грн</strong>,
+                кількість продукції <strong><?php echo $worker->getProductCount(); ?> шт.</strong>,
+                ціна одиниці <strong><?php echo number_format($worker->getProductPrice(), 2, '.', ' '); ?> грн</strong>.
+            </p>
+            <p class="formula">$Base + ($PCount × 0.05 × $PP) = <?php echo number_format($worker->getBaseRate(), 2, '.', ''); ?> + (<?php echo $worker->getProductCount(); ?> × 0.05 × <?php echo number_format($worker->getProductPrice(), 2, '.', ''); ?>)</p>
+            <div class="result-box">
+                <p class="big">Зарплата: <?php echo number_format($workerSalary, 2, '.', ' '); ?> грн</p>
+                <p class="muted">Преміальна частина (5 % від вартості виготовленої продукції): <strong><?php echo number_format($workerBonus, 2, '.', ' '); ?> грн</strong></p>
             </div>
         </div>
     </section>
 </main>
 
 <footer>
-    Локальний сервер: <code>php -S localhost:8000</code> · PHP <?php echo PHP_VERSION; ?> ·
-    Composer autoload · FakerPHP 1.24 · Laravel Pint · PHPUnit 10.5
+    Лабораторна робота №4 · PHP <?php echo PHP_VERSION; ?> · Composer autoload · PHPUnit 10.5 · Laravel Pint ·
+    <code>php -S localhost:8000</code>
 </footer>
 </body>
 </html>
