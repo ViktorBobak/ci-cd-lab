@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Http\Middleware\EnsureManagerAccess;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -16,11 +18,13 @@ return Application::configure(basePath: dirname(__DIR__))
             'product.access' => EnsureManagerAccess::class,
         ]);
 
-        // Тимчасовий виняток для тестування POST /products через curl/Postman
-        // без попереднього отримання сесійного CSRF-токена.
+        // Тимчасові CSRF-винятки для JSON API-тестування через curl/Postman/PowerShell.
         $middleware->validateCsrfTokens(except: [
-            'products',
-            'products/*',
+            'products', 'products/*',
+            'categories', 'categories/*',
+            'suppliers', 'suppliers/*',
+            'customers', 'customers/*',
+            'sales', 'sales/*',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

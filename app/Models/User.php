@@ -4,42 +4,48 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-final class User extends AbstractEntity
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+
+class User extends Authenticatable
 {
-    public function __construct(
-        string $id,
-        string $createdAt,
-        private string $name,
-        private string $email,
-        private string $role,
-    ) {
-        parent::__construct($id, $createdAt);
+    use HasFactory, Notifiable;
+
+    protected $fillable = [
+        'name',
+        'email',
+        'password',
+        'phone',
+        'role',
+        'is_active',
+    ];
+
+    protected $hidden = [
+        'password',
+        'remember_token',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'email_verified_at' => 'datetime',
+            'password' => 'hashed',
+            'is_active' => 'boolean',
+        ];
     }
 
-    public function getDetails(): string
+    /**
+     * Зв'язок 1:1 — обліковий запис може бути пов'язаний з одним працівником.
+     */
+    public function employee(): HasOne
     {
-        return sprintf(
-            'Користувач #%s %s (%s), роль: %s, створено: %s',
-            $this->id,
-            $this->name,
-            $this->email,
-            $this->role,
-            $this->createdAt,
-        );
+        return $this->hasOne(Employee::class);
     }
 
-    public function getName(): string
+    public function hasRole(string $role): bool
     {
-        return $this->name;
-    }
-
-    public function getEmail(): string
-    {
-        return $this->email;
-    }
-
-    public function getRole(): string
-    {
-        return $this->role;
+        return $this->role === $role;
     }
 }

@@ -4,88 +4,99 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use App\Interfaces\ExportableInterface;
-use App\Traits\JsonExportTrait;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
-final class Product extends AbstractEntity implements ExportableInterface
+class Product extends Model
 {
-    use JsonExportTrait;
+    use HasFactory;
 
-    public function __construct(
-        string $id,
-        string $createdAt,
-        private string $sku,
-        private string $barcode,
-        private string $name,
-        private float $price,
-        private float $costPrice,
-        private float $vatRate,
-        private int $stockQuantity,
-        private int $minStock,
-        private bool $isActive = true,
-    ) {
-        parent::__construct($id, $createdAt);
+    protected $fillable = [
+        'category_id',
+        'sku',
+        'barcode',
+        'name',
+        'price',
+        'cost_price',
+        'vat_rate',
+        'stock_quantity',
+        'min_stock',
+        'is_active',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'price' => 'float',
+            'cost_price' => 'float',
+            'vat_rate' => 'float',
+            'stock_quantity' => 'integer',
+            'min_stock' => 'integer',
+            'is_active' => 'boolean',
+        ];
     }
 
-    public function getDetails(): string
+    /**
+     * Зв'язок M:1 — товар належить одній категорії.
+     */
+    public function category(): BelongsTo
     {
-        return sprintf(
-            'Товар #%s «%s» (SKU %s, штрихкод %s): ціна %.2f грн, собівартість %.2f грн, ПДВ %.1f %%, залишок %d шт. (мін. %d шт.), статус: %s',
-            $this->id,
-            $this->name,
-            $this->sku,
-            $this->barcode,
-            $this->price,
-            $this->costPrice,
-            $this->vatRate,
-            $this->stockQuantity,
-            $this->minStock,
-            $this->isActive ? 'активний' : 'неактивний',
-        );
+        return $this->belongsTo(Category::class);
     }
 
-    public function getSku(): string
+    /**
+     * Зв'язок M:M — товар постачають багато постачальників.
+     */
+    public function suppliers(): BelongsToMany
     {
-        return $this->sku;
+        return $this->belongsToMany(Supplier::class)
+            ->withPivot(['supply_price', 'lead_time_days', 'is_primary'])
+            ->withTimestamps();
     }
 
-    public function getBarcode(): string
+    /**
+     * Зв'язок 1:M — товар входить у багато позицій продажів.
+     */
+    public function saleItems(): HasMany
     {
-        return $this->barcode;
+        return $this->hasMany(SaleItem::class);
     }
 
-    public function getName(): string
+    public function scopeActive(Builder $query): Builder
     {
-        return $this->name;
+        return $query->where('is_active', true);
     }
 
-    public function getPrice(): float
+    public function scopeByBarcode(Builder $query, string $barcode): Builder
     {
-        return $this->price;
+        return $query->where('barcode', $barcode);
     }
 
-    public function getCostPrice(): float
+    /**
+     * Операція Product::isAvailable з діаграми класів ЛР №2.
+     */
+    public function isAvailable(int $quantity = 1): bool
     {
-        return $this->costPrice;
+        return $this->is_active && $this->stock_quantity >= $quantity;
     }
 
-    public function getVatRate(): float
+    /**
+     * Операція Product::calculateVat — сума ПДВ для партії товару.
+     */
+    public function calculateVat(int $quantity = 1): float
     {
-        return $this->vatRate;
+        return round($this->price * $quantity * $this->vat_rate / 100, 2);
     }
 
-    public function getStockQuantity(): int
+    /**
+     * Операція Product::getFinalPrice — ціна зі знижкою у відсотках.
+     */
+    public function getFinalPrice(float $discountPercent = 0.0): float
     {
-        return $this->stockQuantity;
-    }
-
-    public function getMinStock(): int
-    {
-        return $this->minStock;
-    }
-
-    public function isActive(): bool
-    {
-        return $this->isActive;
+        return round($this->price * (1 - $discountPercent / 100), 2);
     }
 }

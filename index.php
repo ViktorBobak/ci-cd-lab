@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use App\Core\Database;
 use App\Core\EntityFactory;
-use App\Models\Product;
-use App\Models\User;
+use App\Models\Legacy\Product;
+use App\Models\Legacy\User;
 use App\Services\ConsoleLogger;
 use App\Services\EntityService;
 use App\Services\FileLogger;

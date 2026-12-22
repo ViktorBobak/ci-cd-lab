@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Core\EntityFactory;
-use App\Models\Product;
-use App\Models\User;
+use App\Models\Legacy\Product;
+use App\Models\Legacy\User;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
