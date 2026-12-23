@@ -6,8 +6,8 @@ namespace Tests\Unit;
 
 use App\Interfaces\ExportableInterface;
 use App\Models\AbstractEntity;
-use App\Models\Product;
-use App\Models\User;
+use App\Models\Legacy\Product;
+use App\Models\Legacy\User;
 use PHPUnit\Framework\TestCase;
 
 class EntityModelTest extends TestCase
